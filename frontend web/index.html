@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Estacione Fácil</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topo-site">
+    <div class="topo-conteudo">
+      <button id="toggle-dark"><i class="fa-solid fa-moon"></i></button>
+      <div class="logo-modern">
+        <i class="fa-solid fa-square-parking"></i>
+        Estacione Fácil
+      </div>
+    </div>
+  </header>
+
+  <div class="form-container" id="login-form" style="display: none;">
+    <h2>Login</h2>
+    <label for="login-email">E-mail ou Usuário</label>
+    <input type="text" id="login-email" placeholder="E-mail ou Usuário" required />
+    <label for="login-senha">Senha</label>
+    <input type="password" id="login-senha" placeholder="Senha" required />
+    <button onclick="loginUsuario()">Entrar</button>
+    <p id="login-mensagem"></p>
+    <p style="text-align:center;">
+      <a href="#" onclick="mostrarCadastro();return false;">Não tem conta? Cadastre-se</a>
+    </p>
+  </div>
+
+  <div class="form-container" id="cadastro-form">
+    <h2>Cadastro</h2>
+    <label for="nome">Nome completo</label>
+    <input type="text" id="nome" placeholder="Nome completo" required />
+    <label for="email">E-mail</label>
+    <input type="email" id="email" placeholder="E-mail" required />
+    <label for="usuario">Usuário</label>
+    <input type="text" id="usuario" placeholder="Escolha um nome de usuário" required autocomplete="username" />
+    <label for="senha">Senha</label>
+    <input type="password" id="senha" placeholder="Senha" required />
+    <label for="confirmarSenha">Confirmar Senha</label>
+    <input type="password" id="confirmarSenha" placeholder="Confirmar Senha" required />
+    <button onclick="registrarUsuario()">Cadastrar</button>
+    <p id="mensagem"></p>
+    <p style="text-align:center;">
+      <a href="#" onclick="mostrarLogin();return false;">Já tem conta? Entrar</a>
+    </p>
+  </div>
+
+  <div id="spinner" style="display:none; text-align:center; margin: 1rem 0;">
+    <i class="fa fa-spinner fa-spin" style="font-size:2rem; color:#0072ff;"></i>
+  </div>
+
+  <footer>
+    © 2025 Estacione Fácil - Todos os direitos reservados | Contato: suporte@estacionefacil.com.br
+  </footer>
+
+  <script>
+    // Alternância de dark mode
+    document.getElementById('toggle-dark').onclick = function() {
+      document.body.classList.toggle('dark-mode');
+      if(document.body.classList.contains('dark-mode')) {
+        localStorage.setItem('theme', 'dark');
+      } else {
+        localStorage.setItem('theme', 'light');
+      }
+    };
+    // Carrega preferência ao abrir
+    window.onload = function() {
+      if(localStorage.getItem('theme') === 'dark') {
+        document.body.classList.add('dark-mode');
+      }
+    };
+
+    function mostrarLogin() {
+      document.getElementById('cadastro-form').style.display = 'none';
+      document.getElementById('login-form').style.display = '';
+    }
+    function mostrarCadastro() {
+      document.getElementById('login-form').style.display = 'none';
+      document.getElementById('cadastro-form').style.display = '';
+    }
+
+    async function loginUsuario() {
+      const email = document.getElementById('login-email').value;
+      const senha = document.getElementById('login-senha').value;
+      const mensagem = document.getElementById('login-mensagem');
+      const btn = document.querySelector('#login-form button');
+      const spinner = document.getElementById('spinner');
+      mensagem.textContent = '';
+      mensagem.className = '';
+      if (!email || !senha) {
+        mensagem.textContent = 'Preencha todos os campos.';
+        mensagem.className = 'erro';
+        return;
+      }
+      btn.disabled = true;
+      spinner.style.display = '';
+      try {
+        const res = await fetch('http://localhost:3000/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, senha })
+        });
+        const data = await res.json();
+        if (data.sucesso) {
+          window.location.href = 'dashboard.html';
+        } else {
+          mensagem.textContent = data.erro || 'E-mail ou senha inválidos.';
+          mensagem.className = 'erro';
+        }
+      } catch {
+        mensagem.textContent = 'Erro ao conectar com o servidor.';
+        mensagem.className = 'erro';
+      }
+      btn.disabled = false;
+      spinner.style.display = 'none';
+    }
+
+    async function registrarUsuario() {
+      const nome = document.getElementById('nome').value;
+      const usuario = document.getElementById('usuario').value;
+      const email = document.getElementById('email').value;
+      const senha = document.getElementById('senha').value;
+      const confirmarSenha = document.getElementById('confirmarSenha').value;
+      const mensagem = document.getElementById('mensagem');
+      const btn = document.querySelector('#cadastro-form button');
+      const spinner = document.getElementById('spinner');
+      mensagem.textContent = '';
+      mensagem.className = '';
+      if (senha !== confirmarSenha) {
+        mensagem.textContent = 'As senhas não coincidem.';
+        mensagem.className = 'erro';
+        return;
+      }
+      if (senha.length < 8 || !/\d/.test(senha) || !/[A-Za-z]/.test(senha)) {
+        mensagem.textContent = 'A senha deve ter pelo menos 8 caracteres, letras e números.';
+        mensagem.className = 'erro';
+        return;
+      }
+      btn.disabled = true;
+      spinner.style.display = '';
+      try {
+        const response = await fetch('http://localhost:3000/api/usuarios', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nome, usuario, email, senha })
+        });
+        const data = await response.json();
+        if (data.sucesso) {
+          mensagem.textContent = data.mensagem;
+          mensagem.className = 'sucesso';
+        } else {
+          mensagem.textContent = data.erro || 'Erro ao registrar.';
+          mensagem.className = 'erro';
+        }
+      } catch {
+        mensagem.textContent = 'Erro ao conectar com o servidor.';
+        mensagem.className = 'erro';
+      }
+      btn.disabled = false;
+      spinner.style.display = 'none';
+    }
+
+    // Sugestão automática de usuário
+    document.getElementById('nome').addEventListener('input', function() {
+      const nome = this.value.trim().toLowerCase();
+      if (nome.length > 0) {
+        let sugestao = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(' ');
+        if (sugestao.length > 1) {
+          sugestao = sugestao[0] + '.' + sugestao[sugestao.length - 1];
+        } else {
+          sugestao = sugestao[0];
+        }
+        document.getElementById('usuario').value = sugestao.replace(/[^a-z0-9.]/g, '');
+      }
+    });
+
+    // Exibe o formulário de cadastro por padrão
+    mostrarCadastro();
+  </script>
+</body>
+</html>

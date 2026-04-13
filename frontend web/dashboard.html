@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Área do Usuário - Estacione Fácil</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <link href="https://fonts.googleapis.com/css?family=Inter:400,500,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+  <header class="topo-site">
+    <div class="topo-conteudo">
+      <button id="toggle-dark"><i class="fa-solid fa-moon"></i></button>
+      <div class="logo-modern">
+        <i class="fa-solid fa-square-parking"></i>
+        <span>Estacione Fácil</span>
+      </div>
+    </div>
+  </header>
+  <div class="main-flex">
+    <aside class="busca-container">
+      <h2 class="busca-titulo"><i class="fa-solid fa-magnifying-glass"></i> Buscar Vagas</h2>
+      <form class="filtros" onsubmit="event.preventDefault(); buscarEstacionamentos();">
+        <div>
+          <label for="pesquisa">Pesquisar por nome ou endereço:</label>
+          <input type="text" id="pesquisa" placeholder="Digite o nome ou endereço do estacionamento">
+        </div>
+        <div>
+          <label for="tipo">Tipo de estacionamento:</label>
+          <select id="tipo">
+            <option value="">Todos</option>
+            <option value="shopping">Shopping</option>
+            <option value="rua">Rua</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+        <div>
+          <label for="localidade">Localidade:</label>
+          <input type="text" id="localidade" placeholder="Cidade ou bairro">
+        </div>
+        <div>
+          <label for="precoMin">Preço mínimo:</label>
+          <input type="number" id="precoMin" min="0" step="0.01" placeholder="Valor mínimo em R$">
+        </div>
+        <div>
+          <label for="precoMax">Preço máximo:</label>
+          <input type="number" id="precoMax" min="0" step="0.01" placeholder="Valor máximo em R$">
+        </div>
+        <div>
+          <label for="raio">Raio de busca (metros):</label>
+          <input type="number" id="raio" min="100" max="5000" step="100" value="2000">
+        </div>
+        <div>
+          <label for="ordenar">Ordenar por:</label>
+          <select id="ordenar">
+            <option value="distancia">Distância</option>
+            <option value="preco">Preço</option>
+            <option value="vagas">Vagas livres</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit">Buscar</button>
+        </div>
+      </form>
+      <ul id="lista-estacionamentos"></ul>
+      <div id="loading" style="display:none;text-align:center;margin:1rem;">
+        <i class="fa fa-spinner fa-spin" style="font-size:2rem;color:#0072ff;"></i>
+      </div>
+    </aside>
+    <div class="container-mapa">
+      <div id="map"></div>
+    </div>
+  </div>
+  <div id="modalReserva" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.4); align-items:center; justify-content:center; z-index:1000;">
+    <div style="background:#fff; padding:2rem; border-radius:10px; max-width:350px; margin:auto; box-shadow:0 2px 12px rgba(0,0,0,0.15);">
+      <h3 id="reservaNome"></h3>
+      <form id="formReserva" onsubmit="enviarReserva(event)">
+        <label for="dataReserva">Data:</label>
+        <input type="date" id="dataReserva" required style="width:100%;margin-bottom:1rem;">
+        <label for="horaReserva">Hora:</label>
+        <input type="time" id="horaReserva" required style="width:100%;margin-bottom:1rem;">
+        <input type="hidden" id="idEstacionamentoReserva">
+        <button type="submit" style="width:100%;background:#0072ff;color:#fff;border:none;padding:0.7rem;border-radius:7px;font-weight:600;">Confirmar Reserva</button>
+        <button type="button" onclick="fecharModalReserva()" style="width:100%;margin-top:0.5rem;background:#232526;color:#fff;border:none;padding:0.7rem;border-radius:7px;">Cancelar</button>
+      </form>
+    </div>
+  </div>
+  <div id="toast" style="display:none;position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:1rem 2rem;border-radius:8px;z-index:9999;font-size:1.1rem;box-shadow:0 2px 12px rgba(0,0,0,0.18);"></div>
+  <footer>
+    © 2025 Estacione Fácil - Todos os direitos reservados | Contato: suporte@estacionefacil.com.br
+  </footer>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    // Dark mode
+    function setTheme(dark) {
+      if (dark) {
+        document.body.classList.add('dark-mode');
+        localStorage.setItem('theme', 'dark');
+      } else {
+        document.body.classList.remove('dark-mode');
+        localStorage.setItem('theme', 'light');
+      }
+    }
+    function toggleTheme() {
+      setTheme(!document.body.classList.contains('dark-mode'));
+    }
+    document.getElementById('toggle-dark').onclick = toggleTheme;
+    (function() {
+      const saved = localStorage.getItem('theme');
+      if (saved) setTheme(saved === 'dark');
+      else if (window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme(true);
+    })();
+
+    // Mapa e busca
+    let map, userMarker, estacionamentoMarkers = [];
+    function initMap(lat, lng) {
+      if (map) {
+        map.setView([lat, lng], 15);
+        if (userMarker) userMarker.setLatLng([lat, lng]);
+        else userMarker = L.marker([lat, lng]).addTo(map).bindPopup("Você está aqui").openPopup();
+        return;
+      }
+      map = L.map('map').setView([lat, lng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+      userMarker = L.marker([lat, lng]).addTo(map).bindPopup("Você está aqui").openPopup();
+    }
+    async function buscarEstacionamentos() {
+      let lat = -23.55052, lng = -46.633308;
+      if (navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject)
+          );
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+        } catch (e) {}
+      }
+      initMap(lat, lng);
+      const tipo = document.getElementById('tipo').value;
+      const pesquisa = document.getElementById('pesquisa').value.trim();
+      const localidade = document.getElementById('localidade').value.trim();
+      const precoMin = parseFloat(document.getElementById('precoMin').value);
+      const precoMax = parseFloat(document.getElementById('precoMax').value);
+      const raio = parseInt(document.getElementById('raio').value) || 2000;
+      let url = `http://localhost:3000/api/vagas-proximas?lat=${lat}&lng=${lng}&raio=${raio}`;
+      if (tipo) url += `&tipo=${encodeURIComponent(tipo)}`;
+      const resposta = await fetch(url);
+      let estacionamentos = await resposta.json();
+      if (pesquisa) {
+        estacionamentos = estacionamentos.filter(est =>
+          est.nome.toLowerCase().includes(pesquisa.toLowerCase())
+        );
+      }
+      if (localidade) {
+        estacionamentos = estacionamentos.filter(est =>
+          (est.endereco || '').toLowerCase().includes(localidade.toLowerCase())
+        );
+      }
+      if (!isNaN(precoMin)) {
+        estacionamentos = estacionamentos.filter(est =>
+          parseFloat(est.preco) >= precoMin
+        );
+      }
+      if (!isNaN(precoMax)) {
+        estacionamentos = estacionamentos.filter(est =>
+          parseFloat(est.preco) <= precoMax
+        );
+      }
+      const ordenarPor = document.getElementById('ordenar').value;
+      if (ordenarPor === 'preco') {
+        estacionamentos.sort((a, b) => parseFloat(a.preco) - parseFloat(b.preco));
+      } else if (ordenarPor === 'vagas') {
+        estacionamentos.sort((a, b) => (a.vagasLivres || 0) - (b.vagasLivres || 0));
+      } else {
+        estacionamentos.sort((a, b) => {
+          const distA = Math.sqrt(Math.pow(a.latitude - lat, 2) + Math.pow(a.longitude - lng, 2));
+          const distB = Math.sqrt(Math.pow(b.latitude - lat, 2) + Math.pow(b.longitude - lng, 2));
+          return distA - distB;
+        });
+      }
+      estacionamentoMarkers.forEach(m => map.removeLayer(m));
+      estacionamentoMarkers = [];
+      estacionamentos.forEach(est => {
+        const marker = L.marker([parseFloat(est.latitude), parseFloat(est.longitude)])
+          .addTo(map)
+          .bindPopup(`<b>${est.nome}</b><br>${est.tipo}<br>R$${est.preco}`);
+        estacionamentoMarkers.push(marker);
+      });
+      const lista = document.getElementById('lista-estacionamentos');
+      lista.innerHTML = '';
+      estacionamentos.forEach(est => {
+        const li = document.createElement('li');
+        li.innerHTML = `
+          <span class="nome">${est.nome}</span>
+          <span class="info">${est.endereco || ''}</span>
+          <span class="info">Tipo: ${est.tipo}</span>
+          <span class="preco">R$ ${parseFloat(est.preco).toFixed(2)}</span>
+          <button type="button" tabindex="0" onclick='abrirModalReserva(${JSON.stringify(est)})'>Reservar</button>
+        `;
+        lista.appendChild(li);
+      });
+    }
+    function abrirModalReserva(estacionamento) {
+      document.getElementById('modalReserva').style.display = 'flex';
+      document.getElementById('reservaNome').textContent = estacionamento.nome;
+      document.getElementById('idEstacionamentoReserva').value = estacionamento.id;
+      setTimeout(() => document.getElementById('dataReserva').focus(), 100);
+    }
+    function fecharModalReserva() {
+      document.getElementById('modalReserva').style.display = 'none';
+    }
+    async function enviarReserva(event) {
+      event.preventDefault();
+      const id = document.getElementById('idEstacionamentoReserva').value;
+      const data = document.getElementById('dataReserva').value;
+      const hora = document.getElementById('horaReserva').value;
+      if (!data || !hora) {
+        alert('Preencha data e hora da reserva.');
+        return;
+      }
+      const resp = await fetch('http://localhost:3000/api/reservas', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ estacionamento_id: id, data, hora })
+      });
+      if (resp.ok) {
+        alert('Reserva realizada com sucesso!');
+        fecharModalReserva();
+      } else {
+        alert('Erro ao reservar. Tente novamente.');
+      }
+    }
+    window.onload = function() {
+      buscarEstacionamentos();
+    };
+  </script>
+</body>
+</html>
